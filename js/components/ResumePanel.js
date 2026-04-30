@@ -13,7 +13,8 @@ const ResumePanel = {
         fileName: '',
         fileSize: 0,
         isUploadMode: true,
-        isValid: false
+        isValid: false,
+        parsedFields: null
     },
 
     /**
@@ -246,27 +247,259 @@ const ResumePanel = {
     },
 
     /**
-     * 显示预览
+     * 显示解析状态
+     * @param {string} status - 解析状态消息
      */
-    showPreview() {
+    showParsingState(status = '正在解析简历...') {
         const uploadArea = document.getElementById('resume-upload-area');
         const textInputArea = document.getElementById('resume-text-input-area');
+        const parsingState = document.getElementById('resume-parsing-state');
         const preview = document.getElementById('resume-preview');
         
         if (uploadArea) uploadArea.classList.add('hidden');
         if (textInputArea) textInputArea.classList.add('hidden');
+        if (preview) preview.classList.add('hidden');
+        if (parsingState) parsingState.classList.remove('hidden');
+
+        const statusEl = document.getElementById('resume-parsing-status');
+        if (statusEl) statusEl.textContent = status;
+    },
+
+    /**
+     * 隐藏解析状态
+     */
+    hideParsingState() {
+        const parsingState = document.getElementById('resume-parsing-state');
+        if (parsingState) parsingState.classList.add('hidden');
+    },
+
+    /**
+     * 解析简历内容，提取关键字段
+     */
+    parseResumeFields() {
+        if (!this.state.resumeText || this.state.resumeText.length < 10) {
+            return null;
+        }
+
+        const text = this.state.resumeText;
+        const lowerText = text.toLowerCase();
+
+        const name = this._extractName(text);
+        const yearsExperience = this._extractYearsExperience(text);
+        const education = this._extractEducation(text);
+        const skills = this._extractSkills(lowerText);
+        const positionType = this._detectPositionType(lowerText, skills);
+
+        return {
+            name,
+            yearsExperience,
+            education,
+            skills,
+            positionType
+        };
+    },
+
+    /**
+     * 提取姓名
+     */
+    _extractName(text) {
+        const lines = text.split('\n').filter(line => line.trim().length > 0);
+        if (lines.length > 0) {
+            const firstLine = lines[0].trim();
+            if (firstLine.length <= 5 && !firstLine.includes('@') && !firstLine.includes('.')) {
+                return firstLine;
+            }
+        }
+        return '候选人';
+    },
+
+    /**
+     * 提取工作年限
+     */
+    _extractYearsExperience(text) {
+        const patterns = [
+            /(\d+)\s*年(?:工作)?经验/,
+            /(\d+)\s*年(?:以上)/,
+            /(\d+)\s*年(?:开发)?/,
+            /工作\s*(\d+)\s*年/
+        ];
+
+        for (const pattern of patterns) {
+            const match = text.match(pattern);
+            if (match) {
+                return parseInt(match[1]);
+            }
+        }
+
+        return 3;
+    },
+
+    /**
+     * 提取学历
+     */
+    _extractEducation(text) {
+        if (/博士|doctor/i.test(text)) return '博士';
+        if (/硕士|研究生|master/i.test(text)) return '硕士';
+        if (/本科|学士学位|bachelor/i.test(text)) return '本科';
+        if (/大专|专科/i.test(text)) return '大专';
+        return '未知';
+    },
+
+    /**
+     * 提取技能
+     */
+    _extractSkills(lowerText) {
+        const skills = [];
+        const allSkills = [
+            'java', 'python', 'javascript', 'js', 'typescript', 'ts', 'c++', 'c#', 'go', 'golang',
+            'vue', 'react', 'angular', 'node.js', 'nodejs', 'spring', 'springboot', 'spring boot',
+            'django', 'flask', 'mybatis', 'mysql', 'redis', 'mongodb', 'oracle', 'postgresql',
+            'docker', 'kubernetes', 'k8s', 'git', 'linux', '微服务', '大模型', 'llm', 'transformer',
+            'langchain', 'rag', '机器学习', '深度学习', 'tensorflow', 'pytorch', 'nlp', '计算机视觉',
+            'html', 'css', 'webpack', 'vite', '小程序', 'uniapp', 'sql', 'excel', 'tableau',
+            'power bi', 'hive', 'spark', 'hadoop', '产品经理', 'pm', 'prd', 'axure', '墨刀',
+            'ui设计', 'ux设计', '交互设计', 'figma', 'sketch', 'photoshop', 'ps', 'ai',
+            '测试', '自动化测试', '接口测试', 'selenium', 'appium', 'jmeter', 'postman',
+            '运维', 'devops', 'jenkins', 'nginx', '负载均衡', '高可用', '阿里云', '腾讯云', 'aws'
+        ];
+
+        for (const skill of allSkills) {
+            if (lowerText.includes(skill.toLowerCase())) {
+                if (!skills.includes(skill)) {
+                    skills.push(skill);
+                }
+            }
+        }
+
+        return skills.slice(0, 8);
+    },
+
+    /**
+     * 检测岗位类型倾向
+     */
+    _detectPositionType(lowerText, skills) {
+        const typeSkills = {
+            frontend: ['javascript', 'js', 'typescript', 'ts', 'vue', 'react', 'angular', 'html', 'css', 'webpack', 'vite', '小程序', 'uniapp'],
+            backend: ['java', 'spring', 'springboot', 'spring boot', 'python', 'django', 'flask', 'go', 'golang', 'mysql', 'redis', 'mybatis', '微服务'],
+            algorithm: ['机器学习', '深度学习', 'tensorflow', 'pytorch', 'nlp', '计算机视觉', '推荐系统', '特征工程', '模型训练', '算法优化'],
+            llm: ['大模型', 'llm', 'transformer', 'langchain', 'rag', '向量数据库', '模型微调', 'fine-tune', 'sft', 'lora', '多模态', '多轮对话', 'prompt'],
+            data: ['数据分析', '数据挖掘', 'sql', 'python', 'pandas', 'numpy', 'excel', 'tableau', 'power bi', 'hive', 'spark', 'hadoop'],
+            product: ['产品经理', 'pm', '需求分析', '原型设计', 'axure', '墨刀', 'prd', 'mrd', '用户研究', '竞品分析'],
+            design: ['ui设计', 'ux设计', '交互设计', 'figma', 'sketch', 'photoshop', 'ps', 'ai', '视觉设计', '动效设计'],
+            testing: ['测试工程师', '软件测试', '自动化测试', '接口测试', '性能测试', 'selenium', 'appium', 'jmeter', 'postman'],
+            operations: ['运维', 'devops', 'kubernetes', 'k8s', 'docker', 'linux', 'jenkins', 'nginx', '负载均衡', '阿里云', '腾讯云', 'aws'],
+            management: ['技术经理', '技术总监', '架构师', 'cto', '团队管理', '技术选型', '架构设计', '项目管理']
+        };
+
+        let maxCount = 0;
+        let detectedType = 'backend';
+
+        for (const [type, typeSkillList] of Object.entries(typeSkills)) {
+            let count = 0;
+            for (const skill of skills) {
+                if (typeSkillList.includes(skill.toLowerCase())) {
+                    count++;
+                }
+            }
+            if (count > maxCount) {
+                maxCount = count;
+                detectedType = type;
+            }
+        }
+
+        return {
+            type: detectedType,
+            confidence: maxCount * 10
+        };
+    },
+
+    /**
+     * 更新解析后的字段显示
+     */
+    updateParsedFields() {
+        const fields = this.parseResumeFields();
+        if (!fields) return;
+
+        this.state.parsedFields = fields;
+
+        const positionTypes = {
+            frontend: '前端开发',
+            backend: '后端开发',
+            algorithm: '算法工程师',
+            llm: '大模型/AI',
+            data: '数据分析',
+            product: '产品经理',
+            design: '设计师',
+            testing: '测试工程师',
+            operations: '运维/DevOps',
+            management: '技术管理'
+        };
+
+        const candidateNameEl = document.getElementById('resume-candidate-name');
+        const experienceBadgeEl = document.getElementById('resume-experience-badge');
+        const educationBadgeEl = document.getElementById('resume-education-badge');
+        const positionTypeBadgeEl = document.getElementById('resume-position-type-badge');
+        const skillsTagsEl = document.getElementById('resume-skills-tags');
+
+        if (candidateNameEl) {
+            candidateNameEl.textContent = fields.name;
+        }
+
+        if (experienceBadgeEl) {
+            experienceBadgeEl.innerHTML = `<i class="fas fa-briefcase mr-1"></i>${fields.yearsExperience}年经验`;
+        }
+
+        if (educationBadgeEl) {
+            educationBadgeEl.innerHTML = `<i class="fas fa-graduation-cap mr-1"></i>${fields.education}`;
+        }
+
+        if (positionTypeBadgeEl && fields.positionType) {
+            const typeName = positionTypes[fields.positionType.type] || '后端开发';
+            positionTypeBadgeEl.innerHTML = `<i class="fas fa-tag mr-1"></i>${typeName}`;
+        }
+
+        if (skillsTagsEl && fields.skills && fields.skills.length > 0) {
+            skillsTagsEl.innerHTML = fields.skills.map(skill => 
+                `<span class="inline-flex items-center px-2 py-0.5 rounded text-xs bg-white text-blue-600 border border-blue-200">${skill}</span>`
+            ).join('');
+        }
+    },
+
+    /**
+     * 显示预览
+     */
+    async showPreview() {
+        const uploadArea = document.getElementById('resume-upload-area');
+        const textInputArea = document.getElementById('resume-text-input-area');
+        const parsingState = document.getElementById('resume-parsing-state');
+        const preview = document.getElementById('resume-preview');
+        
+        if (uploadArea) uploadArea.classList.add('hidden');
+        if (textInputArea) textInputArea.classList.add('hidden');
+        if (preview) preview.classList.add('hidden');
+
+        this.showParsingState('正在解析简历关键字段...');
+        
+        await this._delay(800);
+        
+        this.updateParsedFields();
+        
+        this.hideParsingState();
+        
         if (preview) preview.classList.remove('hidden');
 
-        // 更新预览内容
         const filenameEl = document.getElementById('resume-filename');
         const sizeEl = document.getElementById('resume-size');
-        const previewTextEl = document.getElementById('resume-preview-text');
 
         if (filenameEl) filenameEl.textContent = this.state.fileName;
         if (sizeEl) sizeEl.textContent = Helpers.formatFileSize(this.state.fileSize);
-        if (previewTextEl) {
-            previewTextEl.textContent = Helpers.truncateText(this.state.resumeText, 150);
-        }
+    },
+
+    /**
+     * 延迟函数
+     */
+    _delay(ms) {
+        return new Promise(resolve => setTimeout(resolve, ms));
     },
 
     /**
